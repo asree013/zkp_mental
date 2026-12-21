@@ -1,0 +1,2 @@
+protocol,keygen_time_ms,iterations,eval_full_testset,test_rows,accuracy,score_parity,encrypt_time_ms,eval_time_ms,decrypt_time_ms,mean_latency_ms,request_ciphertext_bytes,response_ciphertext_bytes,total_comm_bytes,peak_ram_mb,confidentiality,verifiability,post_quantum,trusted_setup_per_circuit
+Paillier HE (2048-bit),928.231,98,True,98,0.8061224489795918,True,"{'mean': 2323.675, 'median': 2331.822, 'p95': 2364.418}","{'mean': 136.702, 'median': 133.982, 'p95': 177.943}","{'mean': 24.944, 'median': 23.694, 'p95': 25.42}",2485.321,32442,1248,33690,186.453,True,False,False,False

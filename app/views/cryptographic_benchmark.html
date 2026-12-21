@@ -633,7 +633,7 @@
                 </div>
                 <h1 class="title">ZK Circuit Complexity & Prover Performance Profiling</h1>
                 <p class="subtitle">การวิเคราะห์ขนาดวงจร ACIR Opcodes, ความซับซ้อนเชิงการคำนวณ (Computational
-                    Constraints), และการกระจายตัวของเวลาการสร้างพยานหลักฐาน (Proving Latency Distribution)</p>
+                    Constraints), witness execution, proof generation and verification timings (Level A).</p>
             </div>
             <div class="action-btns">
                 <a href="/api/v1/benchmark/cryptographic" target="_blank" class="btn btn-secondary">
@@ -656,24 +656,22 @@
             </div>
 
             <div class="metric-card success">
-                <div class="metric-label">Mean Proving Latency</div>
+                <div class="metric-label">Mean End-to-End (witness + prove + verify)</div>
                 <div class="metric-value">{{ summary.mean_latency_ms }} <span class="metric-unit">ms</span></div>
-                <div class="metric-desc">เวลาเฉลี่ยในการคำนวณ ZK Witness & Proof (ทดสอบ {{ summary.iterations }} รอบ)
+                <div class="metric-desc">Real end-to-end latency over {{ summary.iterations }} runs.
                 </div>
             </div>
 
             <div class="metric-card info">
-                <div class="metric-label">95th Percentile (P95) Latency</div>
-                <div class="metric-value">{{ summary.p95_latency_ms }} <span class="metric-unit">ms</span></div>
-                <div class="metric-desc">ความเสถียรของระบบภายใต้โหลด (Jitter/StdDev: <strong>±{{ summary.std_jitter_ms
-                        }} ms</strong>)</div>
+                <div class="metric-label">Barretenberg Proof (Level A)</div>
+                <div class="metric-value">{{ summary.proof_size_bytes }} B</div>
+                <div class="metric-desc">VK {{ summary.vk_size_bytes }} B · RAM {{ summary.peak_prover_ram_mb }} MB · {{ summary.bb_metrics_status }}</div>
             </div>
 
             <div class="metric-card">
-                <div class="metric-label">Theoretical Throughput</div>
-                <div class="metric-value">{{ summary.theoretical_throughput_rps }} <span
-                        class="metric-unit">Req/s</span></div>
-                <div class="metric-desc">อัตราการประมวลผลต่อวินาทีบน Single Worker (ขยายได้ด้วย Multi-process)</div>
+                <div class="metric-label">Verification Pass Rate</div>
+                <div class="metric-value">{{ summary.verify_pass_rate_pct }}<span class="metric-unit">%</span></div>
+                <div class="metric-desc">bb version {{ summary.bb_version }} · prove {{ summary.prove_time_ms.mean }} ms mean · verify {{ summary.verify_time_ms.mean }} ms mean · witness {{ summary.witness_time_ms.mean }} ms mean</div>
             </div>
         </div>
 
@@ -696,12 +694,13 @@
                 <div class="card-header">
                     <div class="card-title">
                         <i data-lucide="trending-up" class="w-4 h-4 text-orange-400 inline-block align-middle"></i>
-                        Circuit Opcodes Scaling vs Feature Dimension ($O(N)$)
+                        Measured Circuit Opcodes vs Feature Dimension
                     </div>
                 </div>
                 <div class="chart-container">
                     <canvas id="scalingChart"></canvas>
                 </div>
+                <p class="metric-desc">Showing the compiled 26-feature circuit only. Other dimensions are not compiled, so no scaling trend is inferred.</p>
             </div>
         </div>
 
@@ -751,7 +750,7 @@
                     ตารางวิเคราะห์ความสามารถในการขยายขนาด (Feature Scaling Complexity Analysis)
                 </div>
                 <div style="font-size: 0.8rem; color: var(--text-muted);">
-                    Asymptotic Complexity: $O(N)$ Linear Scaling
+                    Measured compiled circuit only; dimensions not compiled are not estimated
                 </div>
             </div>
 
@@ -762,7 +761,7 @@
                             <th>Model Configuration</th>
                             <th>Input Feature Dimension</th>
                             <th>ACIR Constraints</th>
-                            <th>Est. Proving Latency (ms)</th>
+                            <th>Measured Witness Execution Mean (ms)</th>
                             <th>Complexity Order</th>
                             <th>Status</th>
                         </tr>
@@ -780,8 +779,7 @@
                             <td><span class="code-pill">{{ row.complexity_order }}</span></td>
                             <td>
                                 <span class="status-badge {% if row.is_current %}sunset{% else %}success{% endif %}">
-                                    {% if row.is_current %}Active Circuit in Production{% else %}Theoretical Benchmark{%
-                                    endif %}
+                                    {% if row.is_current %}Measured active circuit{% else %}Measured{% endif %}
                                 </span>
                             </td>
                         </tr>
@@ -845,12 +843,7 @@
             </div>
             <div class="callout-text">
                 <p>จากการประเมินประสิทธิภาพเชิงรหัสวิทยาของวงจร <strong>Noir ZK-ML Circuit</strong>
-                    พบว่าโมเดลการจำแนกความเสี่ยงสุขภาพจิตนักเรียนขนาด 6 คุณลักษณะ ใช้จำนวน <strong>ACIR Opcodes รวมเพียง
-                        312 คำสั่ง</strong> ซึ่งมีอัตราการเติบโตเชิงเส้น <strong>$O(N)$</strong> ตามจำนวน Features
-                    โดยใช้เวลาในการสร้างและแก้พยานหลักฐาน (Witness & Proving Time) เฉลี่ยเพียง <strong>{{
-                        summary.mean_latency_ms }} มิลลิวินาที</strong> (P95 = {{ summary.p95_latency_ms }} ms)
-                    ทำให้ระบบมีความเร็วเพียงพอสำหรับการให้บริการผ่าน RESTful Web API ในสถานการณ์จริงแบบ Real-time
-                    โดยไม่สูญเสียความปลอดภัยและความเป็นส่วนตัวของข้อมูลสุขภาพจิตนักเรียน</p>
+                    วงจร Noir รับ 26 features และมี <strong>{{ summary.acir_opcodes }} ACIR opcodes</strong>. ค่าเฉลี่ย end-to-end {{ summary.mean_latency_ms }} ms รวม witness, prove และ verify; bb {{ summary.bb_version }} มี proof {{ summary.proof_size_bytes }} bytes, VK {{ summary.vk_size_bytes }} bytes และ peak RSS {{ summary.peak_prover_ram_mb }} MB.</p>
                 <div class="callout-quote">
                     "วงจร ZK-ML ที่พัฒนาขึ้นให้ความสมดุลระหว่าง Computational Feasibility (Latency < 250 ms)
                         และความรัดกุมในการตรวจสอบข้อมูล (Strict Completeness & Soundness Enforcement)" </div>

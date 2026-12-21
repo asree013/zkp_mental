@@ -1,10 +1,10 @@
 name: CI Pipeline - ZK-ML Mental Health
 
 on:
-  push:
-    branches:
-      - prod-group-1
-      - main
+  # push:
+  #     branches:
+  #       - prod-group-1
+  #       - main
   workflow_dispatch:
 
 env:

@@ -4,13 +4,22 @@ from pydantic import BaseModel, Field
 
 
 class StudentFeatures(BaseModel):
-    """Input payload for student mental health features."""
-    age: int = Field(..., ge=15, le=100, description="Student age in years")
-    cgpa_str: str = Field(..., description="CGPA range string, e.g., '3.50 - 4.00'")
-    depression: int = Field(..., ge=0, le=1, description="1 if Depression present, 0 if No")
-    anxiety: int = Field(..., ge=0, le=1, description="1 if Anxiety present, 0 if No")
-    panic_attack: int = Field(..., ge=0, le=1, description="1 if Panic attack present, 0 if No")
-    seek_treatment: int = Field(..., ge=0, le=1, description="1 if Sought specialist treatment, 0 if No")
+    """MindBridge tabular features; categoricals are encoded by the model metadata."""
+    age: int = Field(..., ge=15, le=100)
+    year_of_study: int = Field(..., ge=1, le=5)
+    phq9_score: int = Field(..., ge=0, le=27)
+    gad7_score: int = Field(..., ge=0, le=21)
+    perceived_stress_scale: int = Field(..., ge=0, le=45)
+    daily_sleep_hours: float = Field(..., ge=0, le=24)
+    daily_screen_time_hours: float = Field(..., ge=0, le=24)
+    weekly_study_hours: float = Field(..., ge=0, le=168)
+    class_attendance_percent: float = Field(..., ge=0, le=100)
+    online_learning_satisfaction: int = Field(..., ge=1, le=5)
+    financial_stress: int = Field(..., ge=1, le=5)
+    has_part_time_job: str = Field(...)
+    gender: str = Field(...)
+    major_category: str = Field(...)
+    semester_type: str = Field(...)
 
 
 class ZKMLResult(BaseModel):
@@ -21,6 +30,11 @@ class ZKMLResult(BaseModel):
     risk_label: str = Field(..., description="Human-readable risk label")
     proving_time_ms: float = Field(..., description="Latency of ZK Proof execution in milliseconds")
     message: str = Field(..., description="Status summary message")
+    witness_time_ms: Optional[float] = None
+    prove_time_ms: Optional[float] = None
+    verify_time_ms: Optional[float] = None
+    proof_size_bytes: Optional[int] = None
+    vk_size_bytes: Optional[int] = None
 
 
 class RuleBasedZKResult(BaseModel):
@@ -32,6 +46,9 @@ class RuleBasedZKResult(BaseModel):
     risk_label: str = Field(..., description="Human-readable risk label")
     proving_time_ms: float = Field(..., description="Latency of ZK Proof execution in milliseconds")
     message: str = Field(..., description="Summary status message")
+    witness_time_ms: Optional[float] = None
+    prove_time_ms: Optional[float] = None
+    verify_time_ms: Optional[float] = None
     limitations: list[str] = Field(
         default_factory=lambda: [
             "ละเลยค่าน้ำหนักความสำคัญทางสถิติ (Ignores Empirical Weights: Age, CGPA)",

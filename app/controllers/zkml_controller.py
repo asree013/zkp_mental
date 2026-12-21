@@ -11,9 +11,20 @@ from app.services.zk_service import (
     execute_zk_comparison,
     get_student_sample_zk
 )
+from app.services.paillier_service import paillier_inference
+from app.models.ml_model import load_model_weights
+from phe import paillier
 from app.config.limiter import limiter
 
 router = APIRouter()
+
+@router.post('/api/v1/paillier/inference', tags=['Paillier HE'])
+@limiter.limit('30/minute')
+async def run_paillier_inference(request: Request, features: StudentFeatures):
+    pk,sk=paillier.generate_paillier_keypair(n_length=2048)
+    result=paillier_inference(features.model_dump(),pk,sk,load_model_weights())
+    result.update({'protocol':'Paillier HE (2048-bit)','confidentiality':True,'verifiability':False,'post_quantum':False,'trusted_setup_per_circuit':False})
+    return result
 
 
 @router.get('/api/v1/zkml/model-info', tags=["ZK-ML Model"])

@@ -684,23 +684,21 @@
             </div>
 
             <div class="metric-card success">
-                <div class="metric-label">Quantized Model (S = 1,000)</div>
-                <div class="metric-value">100.0 <span class="metric-unit">%</span></div>
-                <div class="metric-desc">ความแม่นยำหลัง Quantize ใน ZK Circuit (ความสูญเสียความแม่นยำ: <strong
-                        style="color: #10B981;">0.0%</strong>)</div>
+                <div class="metric-label">Quantized Model (S = {{ active_quant.scaling_label }})</div>
+                <div class="metric-value">{{ active_quant.accuracy_pct }} <span class="metric-unit">%</span></div>
+                <div class="metric-desc">Delta Accuracy: {{ active_quant.delta_acc }}%</div>
             </div>
 
             <div class="metric-card info">
-                <div class="metric-label">Score Drift (MAE at S=1000)</div>
-                <div class="metric-value">0.157 <span class="metric-unit">MAE</span></div>
-                <div class="metric-desc">ความเบี่ยงเบนของคะแนนก่อน Threshold ต่ำมาก ปลอดภัยจาก Integer Overflow ใน Noir
-                    <code class="code-pill">i32</code></div>
+                <div class="metric-label">Score Drift (MAE at S={{ active_quant.scaling_label }})</div>
+                <div class="metric-value">{{ active_quant.mae_drift }} <span class="metric-unit">MAE</span></div>
+                <div class="metric-desc">Max accumulator = {{ active_quant.max_abs_accumulator }}; i32 safe: {{ active_quant.i32_safe }} (circuit accumulator uses i64).</div>
             </div>
 
             <div class="metric-card">
-                <div class="metric-label">Mismatch Count (S=1,000)</div>
-                <div class="metric-value">0 <span class="metric-unit">เคส</span></div>
-                <div class="metric-desc">ผลลัพธ์การจำแนกความเสี่ยงนักเรียนตรงกับโมเดลทศนิยม 100% ครบทุกตัวอย่าง</div>
+                <div class="metric-label">Mismatch Count (S={{ active_quant.scaling_label }})</div>
+                <div class="metric-value">{{ active_quant.mismatches }} <span class="metric-unit">เคส</span></div>
+                <div class="metric-desc">{% if active_quant.mismatches == 0 %}Fixed-point decisions match Float64 on all {{ baseline.test_samples }} test rows.{% else %}{{ active_quant.mismatches }} test decisions differ from Float64.{% endif %}</div>
             </div>
         </div>
 
@@ -739,7 +737,7 @@
                     ตารางเปรียบเทียบเชิงปริมาณ (Quantization Benchmark Table for Thesis)
                 </div>
                 <div style="font-size: 0.8rem; color: var(--text-muted);">
-                    Dataset: Student Mental Health (N = {{ baseline.total_samples }})
+                    Dataset: MindBridge 2023 Synthetic (N = {{ baseline.total_samples }})
                 </div>
             </div>
 
@@ -787,24 +785,12 @@
             </div>
         </div>
 
-        <!-- Academic Thesis Callout -->
+        <!-- Live benchmark summary -->
         <div class="thesis-callout">
-            <div class="callout-title">
-                <i data-lucide="graduation-cap" class="w-4 h-4 text-orange-400 inline-block align-middle"></i>
-                ข้อสรุปเชิงวิชาการสำหรับเขียนในวิทยานิพนธ์ (Chapter 4: Results & Discussion)
-            </div>
+            <div class="callout-title">ผล Quantization จาก MindBridge 2023</div>
             <div class="callout-text">
-                <p>จากการทดลองเพื่อศึกษาผลกระทบของการแปลงค่าตัวเลขทศนิยม (Fixed-Point Quantization) ในสเกลต่างๆ ตั้งแต่
-                    $S = 1$ ถึง $S = 100,000$ พบว่าที่ระดับตัวคูณสเกล <strong>$S = 1,000$ (Scaling Multiplier
-                        $10^3$)</strong> ซึ่งถูกนำไปใช้งานจริงในวงจร <strong>Noir ZK Circuit</strong>
-                    สามารถรักษาระดับความแม่นยำ (Accuracy) และ F1-Score ได้ที่ <strong>100.00%</strong>
-                    โดยไม่มีการสูญเสียความแม่นยำเมื่อเทียบกับโมเดลทศนิยมดั้งเดิม ($\Delta\text{Accuracy} = 0.0\%$,
-                    Mismatch = 0)</p>
-                <div class="callout-quote">
-                    "การเลือกใช้ Scaling Factor $S = 1,000$ มีความเหมาะสมทั้งในแง่ของความเที่ยงตรงของผลลัพธ์ (MAE =
-                    0.1570) และขอบเขตขนาดของตัวเลขในวงจร ZKP ซึ่งไม่ก่อให้เกิดปัญหาค่าล้น (Integer Overflow)
-                    ในการคำนวณชนิดข้อมูล i32"
-                </div>
+                <p>Fixed-point ที่ S={{ active_quant.scaling_label }} ได้ Accuracy <strong>{{ active_quant.accuracy_pct }}%</strong>, F1 <strong>{{ active_quant.f1_score }}</strong>, Delta Accuracy {{ active_quant.delta_acc }}%, mismatches {{ active_quant.mismatches }} จาก {{ baseline.test_samples }} test rows และ MAE score drift {{ active_quant.mae_drift }}.</p>
+                <div class="callout-quote">Accumulator สูงสุด {{ active_quant.max_abs_accumulator }}; i32 safe={{ active_quant.i32_safe }}; วงจรใช้ i64 accumulator.</div>
             </div>
         </div>
 
@@ -849,8 +835,8 @@
                 },
                 scales: {
                     y: {
-                        min: 90,
-                        max: 105,
+                        min: 0,
+                        max: 100,
                         grid: { color: 'rgba(255, 107, 0, 0.12)' },
                         ticks: { color: '#78716C', font: { weight: '600' } }
                     },

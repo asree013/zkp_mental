@@ -28,32 +28,27 @@ async def main():
     print("🔬 กำลังเริ่มการทดลอง: CRYPTOGRAPHIC & ZK PERFORMANCE BENCHMARK")
     print("=" * 80)
 
-    data = await run_cryptographic_benchmark(iterations=30)
+    data = await run_cryptographic_benchmark(iterations=10, force_refresh=True)
     summary = data["summary"]
 
     print("\n📊 [1] SUMMARY STATISTICAL METRICS (PROVER LATENCY & CONSTRAINTS)")
     print(f"   • Total Test Iterations     : {summary['iterations']} runs")
     print(f"   • ACIR Circuit Constraints  : {summary['acir_opcodes']} Opcodes")
     print(f"   • Brillig Gates             : {summary['brillig_opcodes']} Opcodes")
-    print(f"   • Mean Proving Latency      : {summary['mean_latency_ms']} ms")
-    print(f"   • Median Latency (P50)      : {summary['median_latency_ms']} ms")
-    print(f"   • 95th Percentile (P95)     : {summary['p95_latency_ms']} ms")
-    print(f"   • Min / Max Latency         : {summary['min_latency_ms']} ms / {summary['max_latency_ms']} ms")
-    print(f"   • Jitter (Standard Deviation): ±{summary['std_jitter_ms']} ms")
-    print(f"   • Prover Success Pass Rate  : {summary['pass_rate_pct']}%")
-    print(f"   • Theoretical Throughput    : {summary['theoretical_throughput_rps']} Req/sec")
+    print(f"   • End-to-end mean (ms)       : {summary['mean_latency_ms']}")
+    print(f"   • Witness mean (ms)          : {summary['witness_time_ms']['mean']}")
+    print(f"   • Prove mean (ms)            : {summary['prove_time_ms']['mean']}")
+    print(f"   • Verify mean (ms)           : {summary['verify_time_ms']['mean']}")
+    print(f"   • Proof / VK bytes           : {summary['proof_size_bytes']} / {summary['vk_size_bytes']}")
+    print(f"   • Peak prover RSS (MB)       : {summary['peak_prover_ram_mb']}")
+    print(f"   • Verify pass rate           : {summary['verify_pass_rate_pct']}%")
+    print(f"   • bb version                 : {summary['bb_version']}")
 
-    print("\n⚙️ [2] CIRCUIT CONSTRAINT ALLOCATION BREAKDOWN")
-    df_breakdown = pd.DataFrame(data["circuit_breakdown"])
-    print(df_breakdown.to_string(index=False))
-
-    print("\n📐 [3] FEATURE SCALING COMPLEXITY SIMULATION (O(N) ASYMPTOTIC ANALYSIS)")
-    df_scaling = pd.DataFrame(data["scaling_data"])
-    print(df_scaling.to_string(index=False))
+    print("\nMeasured nargo execute witness timings (ms):", data["iteration_series"])
 
     # Save to CSV
     output_csv = "zk_performance_benchmark_results.csv"
-    df_scaling.to_csv(output_csv, index=False)
+    pd.DataFrame([summary]).to_csv(output_csv, index=False)
     print(f"\n💾 บันทึกผลการทดลอง Scaling เรียบร้อยที่: {output_csv}")
 
 

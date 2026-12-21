@@ -1,40 +1,24 @@
 fn main(
-    // -------------------------------------------------------------
-    // PRIVATE INPUTS ( Sensitive Student Mental Health Features )
-    // ข้อมูลสุขภาพจิตส่วนบุคคล (เก็บเป็นความลับ ไม่ถูกเปิดเผยภายนอก)
-    // -------------------------------------------------------------
-    age: u8,
-    cgpa_scaled: u16,
-    depression: u8,
-    anxiety: u8,
-    panic_attack: u8,
-    seek_treatment: u8,
-
-    // -------------------------------------------------------------
-    // PUBLIC INPUTS ( Quantized ML Model Weights & Criteria )
-    // น้ำหนักโมเดล ML และเกณฑ์การประเมินที่เป็นมาตรฐานสาธารณะ
-    // -------------------------------------------------------------
-    weights: pub [i32; 6],
+    features: [i32; 26],
+    weights: pub [i32; 26],
     bias: pub i32,
     threshold: pub i32,
-    expected_risk_class: pub u8
+    expected_risk_class: u8
 ) {
-    // 1. ตรวจสอบ Range ความถูกต้องของข้อมูลป้อนเข้าเบื้องต้น
-    assert(age >= 15);
-    assert(age <= 100);
-
-    // 2. คำนวณ ZK-ML Score ด้วย Integer Linear Combination
-    let score: i32 = (age as i32 * weights[0])
-                   + (cgpa_scaled as i32 * weights[1])
-                   + (depression as i32 * weights[2])
-                   + (anxiety as i32 * weights[3])
-                   + (panic_attack as i32 * weights[4])
-                   + (seek_treatment as i32 * weights[5])
-                   + bias;
-
-    // 3. จำแนกความเสี่ยงสุขภาพจิตตามเกณฑ์ของโมเดล (0 = Low Risk, 1 = High Risk)
-    let computed_risk: u8 = if score >= threshold { 1 } else { 0 };
-
-    // 4. พิสูจน์ด้วย ZK ว่าผลการจำแนกตรงกับ expected_risk_class ที่ระบุ
-    assert(computed_risk == expected_risk_class);
+    assert(features[0] >= 15 & features[0] <= 100);
+    assert(features[1] >= 1 & features[1] <= 5);
+    assert(features[2] >= 0 & features[2] <= 27);
+    assert(features[3] >= 0 & features[3] <= 21);
+    assert(features[4] >= 0 & features[4] <= 45);
+    assert(features[5] >= 0 & features[5] <= 240);
+    assert(features[6] >= 0 & features[6] <= 240);
+    assert(features[7] >= 0 & features[7] <= 1680);
+    assert(features[8] >= 0 & features[8] <= 1000);
+    assert(features[9] >= 1 & features[9] <= 5);
+    assert(features[10] >= 1 & features[10] <= 5);
+    for i in 11..26 { assert(features[i] >= 0 & features[i] <= 1); }
+    let mut score: i64 = bias as i64;
+    for i in 0..26 { score = score + (features[i] as i64) * (weights[i] as i64); }
+    let result: u8 = if score >= threshold as i64 { 1 } else { 0 };
+    assert(result == expected_risk_class);
 }

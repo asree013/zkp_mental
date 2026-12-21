@@ -6,14 +6,22 @@ Benchmark Controller - Quantization Impact HTML View & REST API
 """
 
 import os
+import ast
+import csv
+import json
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app.services.benchmark_service import get_quantization_benchmark_data
 from app.services.zk_benchmark_service import run_cryptographic_benchmark
+from app.services.paillier_service import run_paillier_benchmark
 
 router = APIRouter(tags=["Benchmarks (Thesis Research)"])
+
+@router.get("/api/v1/benchmark/paillier", summary="Paillier HE benchmark")
+def paillier_benchmark():
+    return run_paillier_benchmark(iterations=10, eval_full_testset=True)
 
 # กำหนด Path ของ Views Folder (MVC Architecture)
 VIEWS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "views")
@@ -46,6 +54,7 @@ async def view_quantization_impact(request: Request, lang: str = "en", force_ref
         context={
             "baseline": data["baseline"],
             "rows": data["rows"],
+            "active_quant": data["active_quant"],
             "chart_data": data["chart_data"],
             "snapshot_info": data.get("snapshot_info", {}),
             "active_page": "quantization",
@@ -82,7 +91,7 @@ async def view_cryptographic_benchmark(request: Request, lang: str = "en", force
     if lang not in ["th", "en"]:
         return RedirectResponse(url="/en/test-cryptographic-benchmark", status_code=307)
 
-    data = await run_cryptographic_benchmark(iterations=25, force_refresh=force_refresh)
+    data = await run_cryptographic_benchmark(iterations=10, force_refresh=True)
     return views.TemplateResponse(
         request=request,
         name="cryptographic_benchmark.html",
@@ -106,7 +115,7 @@ async def get_cryptographic_json(force_refresh: bool = False):
     """
     ส่งคืนข้อมูลผลการทดลอง Cryptographic Benchmark ในรูปแบบ JSON API
     """
-    return await run_cryptographic_benchmark(iterations=25, force_refresh=force_refresh)
+    return await run_cryptographic_benchmark(iterations=10, force_refresh=True)
 
 
 # =========================================================================
@@ -131,18 +140,23 @@ async def view_compare_zkp_zkml(request: Request, lang: str = "en"):
     if lang not in ["th", "en"]:
         return RedirectResponse(url="/en/compare-zkp-zkml", status_code=307)
 
-    from app.models.ml_model import load_model_weights
-    from app.services.zk_service import get_nargo_bin
-
-    model_info = load_model_weights()
-    nargo_bin = get_nargo_bin()
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    with open(os.path.join(root, "paillier_benchmark_summary.json"), encoding="utf-8") as f:
+        paillier = json.load(f)
+    with open(os.path.join(root, "zk_performance_benchmark_results.csv"), newline="", encoding="utf-8") as f:
+        noir = next(csv.DictReader(f))
+    for key in ("acir_opcodes", "brillig_opcodes", "proof_size_bytes", "vk_size_bytes", "peak_prover_ram_mb", "mean_latency_ms", "p95_latency_ms", "accuracy"):
+        if key in noir:
+            noir[key] = float(noir[key]) if key not in ("acir_opcodes", "brillig_opcodes", "proof_size_bytes", "vk_size_bytes") else int(float(noir[key]))
+    for key in ("witness_time_ms", "prove_time_ms", "verify_time_ms"):
+        noir[key] = ast.literal_eval(noir[key])
+    ctx = {"noir": noir, "paillier": paillier}
 
     return views.TemplateResponse(
         request=request,
         name="compare_zkp_zkml.html",
         context={
-            "model_info": model_info,
-            "nargo_bin": nargo_bin,
+            **ctx,
             "active_page": "compare",
             "current_lang": lang,
             "lang": lang
