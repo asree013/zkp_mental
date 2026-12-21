@@ -12,11 +12,31 @@ from app.services.zk_service import (
     get_student_sample_zk
 )
 from app.services.paillier_service import paillier_inference
+from app.services.groth16_service import prove_verify as groth16_prove_verify
+from app.services.stark_service import prove_verify as stark_prove_verify
 from app.models.ml_model import load_model_weights
 from phe import paillier
 from app.config.limiter import limiter
 
 router = APIRouter()
+
+
+@router.post('/api/v1/groth16/inference', tags=['Groth16'])
+@limiter.limit('30/minute')
+async def run_groth16_inference(request: Request, features: StudentFeatures):
+    try:
+        return await groth16_prove_verify(features.model_dump())
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+
+
+@router.post('/api/v1/stark/inference', tags=['Hash-based zk-STARK'])
+@limiter.limit('30/minute')
+async def run_stark_inference(request: Request, features: StudentFeatures):
+    try:
+        return await stark_prove_verify(features.model_dump())
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
 
 @router.post('/api/v1/paillier/inference', tags=['Paillier HE'])
 @limiter.limit('30/minute')

@@ -34,3 +34,16 @@ circuit/Prover.toml
 
 # file for export result data
 THESIS_SYSTEM_SUMMARY.md
+
+# Rust / STARK Prover Build Artifacts
+stark_prover/target/
+
+# Groth16 / Circom / SnarkJS Artifacts & Dependencies
+groth16/node_modules/
+groth16/build/
+groth16/keys/
+groth16/circom-install/
+*.ptau
+*.zkey
+*.r1cs
+*.wtns

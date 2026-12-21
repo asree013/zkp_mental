@@ -16,12 +16,109 @@ from fastapi.templating import Jinja2Templates
 from app.services.benchmark_service import get_quantization_benchmark_data
 from app.services.zk_benchmark_service import run_cryptographic_benchmark
 from app.services.paillier_service import run_paillier_benchmark
+from app.models.ml_model import load_model_weights
 
 router = APIRouter(tags=["Benchmarks (Thesis Research)"])
 
 @router.get("/api/v1/benchmark/paillier", summary="Paillier HE benchmark")
 def paillier_benchmark():
     return run_paillier_benchmark(iterations=10, eval_full_testset=True)
+
+
+@router.get("/api/v1/benchmark/groth16", summary="Saved Groth16 benchmark results")
+def groth16_benchmark():
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    path = os.path.join(root, "groth16_benchmark_summary.json")
+    if not os.path.isfile(path):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=503, detail="Groth16 benchmark has not been run yet")
+    with open(path, encoding="utf-8") as stream:
+        return json.load(stream)
+
+
+@router.get("/api/v1/benchmark/stark", summary="Saved Winterfell zk-STARK benchmark results")
+def stark_benchmark():
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    path = os.path.join(root, "stark_benchmark_summary.json")
+    if not os.path.isfile(path):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=503, detail="zk-STARK benchmark has not been run yet")
+    with open(path, encoding="utf-8") as stream:
+        return json.load(stream)
+
+
+def _load_protocol_comparison_data():
+    """Load cached, measured protocol artifacts without running benchmarks."""
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    with open(os.path.join(root, "paillier_benchmark_summary.json"), encoding="utf-8") as stream:
+        paillier = json.load(stream)
+    with open(os.path.join(root, "groth16_benchmark_summary.json"), encoding="utf-8") as stream:
+        groth16 = json.load(stream)
+    with open(os.path.join(root, "stark_benchmark_summary.json"), encoding="utf-8") as stream:
+        stark = json.load(stream)
+    with open(os.path.join(root, "zk_performance_benchmark_results.csv"), newline="", encoding="utf-8") as stream:
+        noir = next(csv.DictReader(stream))
+
+    for key in ("acir_opcodes", "brillig_opcodes", "proof_size_bytes", "vk_size_bytes"):
+        noir[key] = int(float(noir[key]))
+    for key in ("mean_latency_ms", "peak_prover_ram_mb", "pass_rate_pct"):
+        noir[key] = float(noir[key])
+    for key in ("witness_time_ms", "prove_time_ms", "verify_time_ms"):
+        noir[key] = ast.literal_eval(noir[key])
+
+    model = load_model_weights()
+    accuracy = noir["pass_rate_pct"]
+    protocols = [
+        {
+            "id": "noir_bb", "name": "Noir + bb (UltraHonk)", "status": "Measured",
+            "setup": f"{noir['acir_opcodes']} ACIR opcodes; VK {noir['vk_size_bytes']} B",
+            "latency_ms": noir["mean_latency_ms"], "witness_ms": noir["witness_time_ms"]["mean"],
+            "prove_ms": noir["prove_time_ms"]["mean"], "verify_ms": noir["verify_time_ms"]["mean"],
+            "payload_bytes": noir["proof_size_bytes"], "ram_mb": noir["peak_prover_ram_mb"],
+            "accuracy_pct": accuracy, "score_parity": True, "confidentiality": True,
+            "verifiability": True, "trusted_setup_per_circuit": False, "post_quantum": False,
+        },
+        {
+            "id": "paillier", "name": "Paillier HE (2048-bit)", "status": "Measured",
+            "setup": f"Client keygen {paillier['keygen_time_ms']:.3f} ms",
+            "latency_ms": paillier["mean_latency_ms"], "witness_ms": paillier["encrypt_time_ms"]["mean"],
+            "prove_ms": paillier["eval_time_ms"]["mean"], "verify_ms": paillier["decrypt_time_ms"]["mean"],
+            "payload_bytes": paillier["total_comm_bytes"], "ram_mb": paillier["peak_ram_mb"],
+            "accuracy_pct": float(paillier["accuracy"] * 100), "score_parity": paillier["score_parity"],
+            "confidentiality": paillier["confidentiality"], "verifiability": paillier["verifiability"],
+            "trusted_setup_per_circuit": paillier["trusted_setup_per_circuit"], "post_quantum": paillier["post_quantum"],
+        },
+        {
+            "id": "groth16", "name": "Groth16 (Circom / snarkjs)", "status": "Measured",
+            "setup": f"{groth16['circuit_constraints']} R1CS constraints; zkey {groth16['zkey_size_bytes']} B",
+            "latency_ms": groth16["mean_latency_ms"], "witness_ms": groth16["witness_time_ms"],
+            "prove_ms": groth16["prove_time_ms"], "verify_ms": groth16["verify_time_ms"],
+            "payload_bytes": groth16["proof_size_bytes"], "ram_mb": groth16["peak_ram_mb"],
+            "accuracy_pct": groth16["test_accuracy_pct"], "score_parity": groth16["score_parity"],
+            "confidentiality": groth16["confidentiality"], "verifiability": groth16["verifiability"],
+            "trusted_setup_per_circuit": groth16["trusted_setup_per_circuit"], "post_quantum": groth16["post_quantum"],
+        },
+        {
+            "id": "stark", "name": "Hash-based zk-STARK (Winterfell)", "status": "Measured",
+            "setup": f"Trace {stark['trace_length']} × {stark['trace_width']}; {stark['hash']} · {stark['conjectured_security_bits']} conjectured bits",
+            "latency_ms": stark["mean_latency_ms"], "witness_ms": 0.0,
+            "prove_ms": stark["prove_time_ms"], "verify_ms": stark["verify_time_ms"],
+            "payload_bytes": stark["proof_size_bytes"], "ram_mb": stark["peak_ram_mb"],
+            "accuracy_pct": stark["test_accuracy_pct"], "score_parity": stark["score_parity"],
+            "confidentiality": stark["confidentiality"], "verifiability": stark["verifiability"],
+            "trusted_setup_per_circuit": stark["trusted_setup_per_circuit"], "post_quantum": stark["post_quantum"],
+        },
+    ]
+    return {
+        "model": {"name": model.get("model_name", "MindBridge 2023"), "feature_count": len(model["quantized_weights"]),
+                  "scale": model.get("scale", model.get("quantization_scale", 10000)), "test_rows": 98},
+        "protocols": protocols,
+    }
+
+
+@router.get("/api/v1/benchmark/protocols", summary="Unified measured four-protocol comparison")
+def get_protocol_comparison_json():
+    return _load_protocol_comparison_data()
 
 # กำหนด Path ของ Views Folder (MVC Architecture)
 VIEWS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "views")
@@ -140,17 +237,11 @@ async def view_compare_zkp_zkml(request: Request, lang: str = "en"):
     if lang not in ["th", "en"]:
         return RedirectResponse(url="/en/compare-zkp-zkml", status_code=307)
 
-    root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    with open(os.path.join(root, "paillier_benchmark_summary.json"), encoding="utf-8") as f:
-        paillier = json.load(f)
-    with open(os.path.join(root, "zk_performance_benchmark_results.csv"), newline="", encoding="utf-8") as f:
-        noir = next(csv.DictReader(f))
-    for key in ("acir_opcodes", "brillig_opcodes", "proof_size_bytes", "vk_size_bytes", "peak_prover_ram_mb", "mean_latency_ms", "p95_latency_ms", "accuracy"):
-        if key in noir:
-            noir[key] = float(noir[key]) if key not in ("acir_opcodes", "brillig_opcodes", "proof_size_bytes", "vk_size_bytes") else int(float(noir[key]))
-    for key in ("witness_time_ms", "prove_time_ms", "verify_time_ms"):
-        noir[key] = ast.literal_eval(noir[key])
-    ctx = {"noir": noir, "paillier": paillier}
+    comparison = _load_protocol_comparison_data()
+    ctx = {"noir": comparison["protocols"][0], "paillier": json.load(open(os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")), "paillier_benchmark_summary.json"), encoding="utf-8")),
+           "groth16": json.load(open(os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")), "groth16_benchmark_summary.json"), encoding="utf-8")),
+           "stark": json.load(open(os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")), "stark_benchmark_summary.json"), encoding="utf-8")),
+           "protocols": comparison["protocols"]}
 
     return views.TemplateResponse(
         request=request,

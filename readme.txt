@@ -15,11 +15,15 @@
 ## How to Run Project
 
 ### 1. สร้างและเรียกใช้ Virtual Environment
+```bash
 python3 -m venv venv
 source venv/bin/activate
+```
 
 ### 2. ติดตั้ง Python Libraries
+```bash
 pip install -r requirements.txt
+```
 
 ### 3. รันการเทรนและ Quantize โมเดล ML (Optional)
 python lib/train_ml_model.py
@@ -28,8 +32,12 @@ python lib/train_ml_model.py
 python lib/run_zkp.py 2
 
 ### 5. รันเซิร์ฟเวอร์ FastAPI REST API
+*(ต้อง activate `venv` และติดตั้ง `requirements.txt` ก่อนรันเสมอ)*
+```bash
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+# หรือ
 python main.py
-# หรือ uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
 
 ### 6. การทดสอบและดูผลการทดลองวิจัย ป.โท (Thesis Benchmarks)
 - **Research Portal Homepage**: เข้าเบราว์เซอร์ไปที่ `http://localhost:8000/`

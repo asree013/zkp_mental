@@ -305,3 +305,64 @@ if __name__ == "__main__":
     print("\n🎉 ALL API, DB, HOME PORTAL, QUANTIZATION, CRYPTOGRAPHIC, STUDENT DATA, DEDUPLICATION, PDF UPLOAD, RATE LIMIT & CORS TESTS PASSED!")
 
 
+def test_protocol_comparison_pages():
+    client = TestClient(app)
+    for path in ("/en/compare-zkp-zkml", "/th/compare-zkp-zkml"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert "Paillier HE" in response.text and "Groth16" in response.text and "zk-STARK" in response.text
+        assert "312 Opcodes" not in response.text and "[280, 312]" not in response.text
+        assert "Pending Step 3" not in response.text and "Pending Step 4" not in response.text
+        assert "Run Live 5-Way Comparison" in response.text
+        assert "39610" in response.text and "1394339" in response.text
+
+    comparison = client.get("/api/v1/benchmark/protocols")
+    assert comparison.status_code == 200, comparison.text
+    data = comparison.json()
+    assert len(data["protocols"]) == 4
+    assert all(p["status"] == "Measured" for p in data["protocols"])
+    assert [p["id"] for p in data["protocols"]] == ["noir_bb", "paillier", "groth16", "stark"]
+    assert data["protocols"][2]["payload_bytes"] > 0 and data["protocols"][3]["payload_bytes"] > 0
+
+
+def test_protocol_live_comparison_endpoints():
+    client = TestClient(app)
+    payload = {"age":22,"year_of_study":3,"gender":"female","major_category":"Business","semester_type":"Spring","phq9_score":17,"gad7_score":16,"perceived_stress_scale":26,"daily_sleep_hours":6.1,"daily_screen_time_hours":4.1,"weekly_study_hours":6.3,"class_attendance_percent":63.9,"online_learning_satisfaction":5,"financial_stress":1,"has_part_time_job":"No"}
+    for path in ("/api/v1/zkml/inference", "/api/v1/paillier/inference", "/api/v1/groth16/inference", "/api/v1/stark/inference", "/api/v1/zk/rule-based/inference"):
+        response = client.post(path, json=payload)
+        assert response.status_code == 200, response.text
+        assert response.json().get("risk_class") in (0, 1)
+
+
+def test_groth16_inference_and_benchmark():
+    payload = {"age":22,"year_of_study":3,"gender":"female","major_category":"Business","semester_type":"Spring","phq9_score":17,"gad7_score":16,"perceived_stress_scale":26,"daily_sleep_hours":6.1,"daily_screen_time_hours":4.1,"weekly_study_hours":6.3,"class_attendance_percent":63.9,"online_learning_satisfaction":5,"financial_stress":1,"has_part_time_job":"No"}
+    inference = client.post("/api/v1/groth16/inference", json=payload)
+    assert inference.status_code == 200, inference.text
+    result = inference.json()
+    assert result["verified"] is True and result["public_signal_count"] == 28
+    assert result["proof_size_bytes"] > 0 and result["vk_size_bytes"] > 0
+    assert result["confidentiality"] is True and result["trusted_setup_per_circuit"] is True
+    benchmark = client.get("/api/v1/benchmark/groth16")
+    assert benchmark.status_code == 200, benchmark.text
+    data = benchmark.json()
+    assert data["test_rows"] == 98 and data["test_accuracy_pct"] > 75
+    assert data["score_parity"] is True and data["all_proofs_verified"] is True
+    protocols = client.get("/api/v1/benchmark/protocols")
+    assert protocols.status_code == 200 and protocols.json()["protocols"][2]["status"] == "Measured"
+
+
+def test_stark_inference_and_benchmark():
+    payload = {"age":22,"year_of_study":3,"gender":"female","major_category":"Business","semester_type":"Spring","phq9_score":17,"gad7_score":16,"perceived_stress_scale":26,"daily_sleep_hours":6.1,"daily_screen_time_hours":4.1,"weekly_study_hours":6.3,"class_attendance_percent":63.9,"online_learning_satisfaction":5,"financial_stress":1,"has_part_time_job":"No"}
+    inference = client.post("/api/v1/stark/inference", json=payload)
+    assert inference.status_code == 200, inference.text
+    result = inference.json()
+    assert result["verified"] is True and result["negative_soundness_passed"] is True
+    assert result["score_parity"] is True and result["proof_size_bytes"] > 0
+    assert result["post_quantum"] is True and result["trusted_setup_per_circuit"] is False
+    benchmark = client.get("/api/v1/benchmark/stark")
+    assert benchmark.status_code == 200, benchmark.text
+    data = benchmark.json()
+    assert data["test_rows"] == 98 and data["test_accuracy_pct"] > 75
+    assert data["score_parity"] is True and data["negative_soundness_passed"] is True
+    protocols = client.get("/api/v1/benchmark/protocols")
+    assert protocols.status_code == 200 and protocols.json()["protocols"][3]["status"] == "Measured"
