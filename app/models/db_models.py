@@ -5,7 +5,7 @@ Database ORM Models - SQLAlchemy Model Definitions
 """
 
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, DateTime, Text
+from sqlalchemy import Column, Integer, String, DateTime, Text, JSON
 from app.config.database import Base
 
 
@@ -67,4 +67,20 @@ class ResearchPaper(Base):
     file_type = Column(String(20), default="pdf", nullable=False, comment="ประเภทไฟล์ (pdf)")
     create_date = Column(DateTime, default=datetime.utcnow, comment="เวลาอัปโหลดไฟล์")
     update_date = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, comment="เวลาแก้ไขข้อมูลล่าสุด")
+
+
+class Benchmark(Base):
+    """
+    SQLAlchemy Model สำหรับตาราง benchmark
+    เก็บผลลัพธ์ Benchmark ของทุก Protocol (zk-STARK, Groth16, Noir, Quantization) ในตารางเดียว
+    """
+    __tablename__ = "benchmark"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    name = Column(String(255), nullable=False, index=True, comment="ชื่อ benchmark")
+    protocol = Column(String(100), nullable=True, index=True, comment="ประเภท protocol เช่น zk-stark, groth16, noir, quantization")
+    data = Column(JSON, nullable=False, comment="ข้อมูลผล benchmark ในรูปแบบ JSON")
+    description = Column(Text, nullable=True, comment="คำอธิบายเพิ่มเติม")
+    created_at = Column(DateTime, default=datetime.utcnow, comment="เวลาที่สร้าง")
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, comment="เวลาที่อัปเดตล่าสุด")
 

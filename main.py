@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 
 from app.config.database import engine, Base, init_db_schema
-from app.models.db_models import MentalHealthRecord, ExperimentBenchmarkLog, ResearchPaper  # Register ORM models
+from app.models.db_models import MentalHealthRecord, ExperimentBenchmarkLog, ResearchPaper, Benchmark  # Register ORM models
 from app.models.ml_model import load_model_weights
 from app.services.zk_service import get_nargo_bin
 from app.controllers.home_controller import router as home_router

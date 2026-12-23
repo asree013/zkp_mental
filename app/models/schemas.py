@@ -247,3 +247,37 @@ class ResearchPaperResponse(BaseModel):
         from_attributes = True
 
 
+# ==============================================================================
+# Unified Benchmark Storage Schemas (table: benchmark)
+# ==============================================================================
+
+class BenchmarkCreate(BaseModel):
+    """Schema สำหรับบันทึกผล Benchmark ใหม่ลงตาราง benchmark"""
+    name: str = Field(..., description="ชื่อ benchmark เช่น stark_winterfell_v1")
+    protocol: Optional[str] = Field(None, description="ประเภท protocol เช่น zk-stark, groth16, noir, quantization")
+    data: Dict[str, Any] = Field(..., description="ข้อมูลผล benchmark (JSON object)")
+    description: Optional[str] = Field(None, description="คำอธิบายเพิ่มเติม")
+
+
+class BenchmarkUpdate(BaseModel):
+    """Schema สำหรับแก้ไขข้อมูล Benchmark"""
+    name: Optional[str] = Field(None, description="ชื่อ benchmark")
+    protocol: Optional[str] = Field(None, description="ประเภท protocol")
+    data: Optional[Dict[str, Any]] = Field(None, description="ข้อมูลผล benchmark (JSON object)")
+    description: Optional[str] = Field(None, description="คำอธิบายเพิ่มเติม")
+
+
+class BenchmarkResponse(BaseModel):
+    """Schema ตอบกลับข้อมูล Benchmark จากตาราง benchmark"""
+    id: int
+    name: str
+    protocol: Optional[str] = None
+    data: Dict[str, Any]
+    description: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+

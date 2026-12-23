@@ -9,9 +9,15 @@ import os
 import ast
 import csv
 import json
-from fastapi import APIRouter, Request
+from typing import List, Optional, cast
+from fastapi import APIRouter, Request, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+
+from app.config.database import get_db
+from app.models.db_models import Benchmark
+from app.models.schemas import BenchmarkCreate, BenchmarkUpdate, BenchmarkResponse
 
 from app.services.benchmark_service import get_quantization_benchmark_data
 from app.services.zk_benchmark_service import run_cryptographic_benchmark
@@ -23,6 +29,66 @@ router = APIRouter(tags=["Benchmarks (Thesis Research)"])
 @router.get("/api/v1/benchmark/paillier", summary="Paillier HE benchmark")
 def paillier_benchmark():
     return run_paillier_benchmark(iterations=10, eval_full_testset=True)
+
+
+# ==============================================================================
+# Unified Benchmark CRUD Endpoints (table: benchmark)
+# ==============================================================================
+
+@router.post("/api/v1/benchmarks", response_model=BenchmarkResponse, summary="บันทึกผล Benchmark ใหม่ลงฐานข้อมูล")
+def create_benchmark(payload: BenchmarkCreate, db: Session = Depends(get_db)):
+    record = Benchmark(
+        name=payload.name,
+        protocol=payload.protocol,
+        data=payload.data,
+        description=payload.description,
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return record
+
+
+@router.get("/api/v1/benchmarks", response_model=List[BenchmarkResponse], summary="ดึงรายการ Benchmark ทั้งหมด")
+def list_benchmarks(
+    protocol: Optional[str] = Query(None, description="กรองตาม protocol เช่น zk-stark, groth16, noir"),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Benchmark)
+    if protocol:
+        query = query.filter(Benchmark.protocol == protocol)
+    return query.order_by(Benchmark.id.desc()).all()
+
+
+@router.get("/api/v1/benchmarks/{benchmark_id}", response_model=BenchmarkResponse, summary="ดึงข้อมูล Benchmark ตาม ID")
+def get_benchmark(benchmark_id: int, db: Session = Depends(get_db)):
+    record = db.query(Benchmark).filter(Benchmark.id == benchmark_id).first()
+    if not record:
+        raise HTTPException(status_code=404, detail="Benchmark not found")
+    return record
+
+
+@router.put("/api/v1/benchmarks/{benchmark_id}", response_model=BenchmarkResponse, summary="อัปเดตข้อมูล Benchmark")
+def update_benchmark(benchmark_id: int, payload: BenchmarkUpdate, db: Session = Depends(get_db)):
+    record = db.query(Benchmark).filter(Benchmark.id == benchmark_id).first()
+    if not record:
+        raise HTTPException(status_code=404, detail="Benchmark not found")
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        if value is not None:
+            setattr(record, field, value)
+    db.commit()
+    db.refresh(record)
+    return record
+
+
+@router.delete("/api/v1/benchmarks/{benchmark_id}", summary="ลบข้อมูล Benchmark")
+def delete_benchmark(benchmark_id: int, db: Session = Depends(get_db)):
+    record = db.query(Benchmark).filter(Benchmark.id == benchmark_id).first()
+    if not record:
+        raise HTTPException(status_code=404, detail="Benchmark not found")
+    db.delete(record)
+    db.commit()
+    return {"status": "deleted", "id": benchmark_id}
 
 
 @router.get("/api/v1/benchmark/groth16", summary="Saved Groth16 benchmark results")
@@ -47,17 +113,28 @@ def stark_benchmark():
         return json.load(stream)
 
 
-def _load_protocol_comparison_data():
-    """Load cached, measured protocol artifacts without running benchmarks."""
-    root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    with open(os.path.join(root, "paillier_benchmark_summary.json"), encoding="utf-8") as stream:
-        paillier = json.load(stream)
-    with open(os.path.join(root, "groth16_benchmark_summary.json"), encoding="utf-8") as stream:
-        groth16 = json.load(stream)
-    with open(os.path.join(root, "stark_benchmark_summary.json"), encoding="utf-8") as stream:
-        stark = json.load(stream)
-    with open(os.path.join(root, "zk_performance_benchmark_results.csv"), newline="", encoding="utf-8") as stream:
-        noir = next(csv.DictReader(stream))
+def _load_protocol_comparison_data(db: Optional[Session] = None):
+    """Load cached, measured protocol artifacts from MySQL benchmark table."""
+    own_session = False
+    if db is None:
+        from app.config.database import SessionLocal
+        db = SessionLocal()
+        own_session = True
+    try:
+        def _get(name: str) -> dict:
+            row = db.query(Benchmark).filter(Benchmark.name == name).order_by(Benchmark.id.desc()).first()
+            if not row:
+                raise HTTPException(status_code=503, detail=f"Benchmark '{name}' not found in database")
+            return cast(dict, row.data)
+
+        paillier = _get("paillier_benchmark_summary")
+        groth16 = _get("groth16_benchmark_summary")
+        stark = _get("stark_benchmark_summary")
+        noir_data = _get("zk_performance_benchmark_results")
+        noir = dict(noir_data["rows"][0]) if isinstance(noir_data, dict) and noir_data.get("rows") else dict(noir_data)
+    finally:
+        if own_session:
+            db.close()
 
     for key in ("acir_opcodes", "brillig_opcodes", "proof_size_bytes", "vk_size_bytes"):
         noir[key] = int(float(noir[key]))
@@ -230,18 +307,25 @@ async def redirect_compare_zkp_zkml():
 @router.get("/{lang}/compare-zkp-zkml/", response_class=HTMLResponse, include_in_schema=False)
 @router.get("/{lang}/test-compare-zkp-zkml", response_class=HTMLResponse, include_in_schema=False)
 @router.get("/{lang}/test-compare-zkp-zkml/", response_class=HTMLResponse, include_in_schema=False)
-async def view_compare_zkp_zkml(request: Request, lang: str = "en"):
+async def view_compare_zkp_zkml(request: Request, lang: str = "en", db: Session = Depends(get_db)):
     """
     เรนเดอร์หน้าเว็บ HTML (Jinja2) สำหรับแสดงผลเปรียบเทียบคุณค่างานวิจัยระหว่าง Plain ZKP vs ZK-ML (รองรับ /th/ และ /en/)
     """
     if lang not in ["th", "en"]:
         return RedirectResponse(url="/en/compare-zkp-zkml", status_code=307)
 
-    comparison = _load_protocol_comparison_data()
-    ctx = {"noir": comparison["protocols"][0], "paillier": json.load(open(os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")), "paillier_benchmark_summary.json"), encoding="utf-8")),
-           "groth16": json.load(open(os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")), "groth16_benchmark_summary.json"), encoding="utf-8")),
-           "stark": json.load(open(os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")), "stark_benchmark_summary.json"), encoding="utf-8")),
-           "protocols": comparison["protocols"]}
+    def _get_benchmark_data(name: str) -> dict:
+        row = db.query(Benchmark).filter(Benchmark.name == name).order_by(Benchmark.id.desc()).first()
+        return cast(dict, row.data) if row else {}
+
+    comparison = _load_protocol_comparison_data(db)
+    ctx = {
+        "noir": comparison["protocols"][0],
+        "paillier": _get_benchmark_data("paillier_benchmark_summary"),
+        "groth16": _get_benchmark_data("groth16_benchmark_summary"),
+        "stark": _get_benchmark_data("stark_benchmark_summary"),
+        "protocols": comparison["protocols"],
+    }
 
     return views.TemplateResponse(
         request=request,
